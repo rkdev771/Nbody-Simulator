@@ -1,20 +1,19 @@
+# N-Body Orbital Simulation
 
-# Physics Engine: N-Body Orbital Simulation
-
-An interactive sandbox physics engine that simulates realistic orbital mechanics and gravitational interactions. Built as an AP Computer Science final project, this application demonstrates core competencies in game development, physics simulation, object-oriented design, and real-time rendering.
+A small 2D sandbox built with Pygame that simulates gravity between a handful of bodies using Newton's law of universal gravitation. This was my final project for AP Computer Science — it's not a general-purpose physics engine, just a self-contained simulation with a planet-spawning tool built on top of it.
 
 ## Overview
 
-This project implements a fully functional n-body physics simulator with an intuitive UI for creating and manipulating celestial bodies. Users can observe complex orbital dynamics—from simple two-body systems to multi-system galaxies—all in real-time with interactive camera controls and a dynamic planet spawning system.
+Bodies attract each other according to basic Newtonian gravity, updated every frame with simple Euler integration. You can pan/zoom the camera, spawn planets with a click-and-drag "slingshot" tool, and load a few pre-configured starting layouts (defined in code, not selectable from the UI).
 
-**Key Features:**
-- Real-time gravitational physics simulation using Newton's law of universal gravitation
-- Interactive planet spawning with visual trajectory preview (slingshot tool)
-- Multiple pre-configured orbital systems (solar systems, binary stars, galaxy simulations)
-- Camera controls with pan and zoom capabilities
-- Orbital trail visualization for tracking body trajectories
-- Live telemetry and body statistics display
-- Adjustable time scaling for temporal control
+**What it does:**
+- Real-time gravity simulation between all bodies (Newton's law of universal gravitation)
+- Click-and-drag planet spawning with a live trajectory preview (slingshot tool)
+- A few pre-configured starting layouts in the code (solar system, binary stars, a galaxy-scale layout, etc.)
+- Camera pan and zoom
+- Orbital trail rendering per body
+- A hover tooltip and per-body stats display
+- Adjustable simulation speed (time scale)
 
 ## Quick Start
 
@@ -106,7 +105,9 @@ This formula is used to calculate correct velocities for the pre-built orbital s
 
 ## Pre-Built Orbital Systems
 
-The simulation includes several pre-configured systems to demonstrate different orbital scenarios:
+The simulation includes several pre-configured systems in `main.py`. There's no in-app menu to switch between them — the one that loads on launch is whichever list is assigned to `bodies_list` at the bottom of `main.py` (currently `galaxy_simulation`). To try a different one, edit that line and re-run.
+
+`main.py` also defines `three_body_system` and `galaxy_system` (a smaller version of the galaxy layout), which aren't documented below but work the same way — swap them into `bodies_list` if you want to try them.
 
 ### Simple System
 A basic sun-planet system with two planets at different orbital distances. Useful for understanding fundamental orbital mechanics.
@@ -133,28 +134,25 @@ Two equal-mass stars orbiting a common barycenter with a circumbinary planet. De
 - Circumbinary planet: Orbits both stars at 500px distance
 
 ### Galaxy Simulation
-A supermassive black hole orbited by four complete solar systems, each with its own planets. This is the default loaded system and showcases the engine's capability to handle complex hierarchical orbital structures.
+A supermassive black hole orbited by four solar systems, each with its own planets orbiting a local star, which itself orbits the black hole. This is the default system loaded on launch.
 
 **Structure:**
 - Central black hole (mass: 1,000,000)
 - 4 orbiting stars with 2-5 planets each
-- Total of 17 bodies demonstrating stable galactic dynamics
+- 19 bodies total
 
-## Code Architecture & Design
+## Code Structure
 
-### Object-Oriented Design
+### Body Class (`models.py`)
 
-**Body Class (`models.py`):**
-The core physics entity. Each body encapsulates:
-- **State variables**: position (x, y), velocity (vx, vy), mass, radius, color
+Each body holds:
+- **State**: position (x, y), velocity (vx, vy), mass, radius, color
 - **Physics methods**: `apply_gravity()`, `update_position()`
-- **Rendering attributes**: trail history, visual radius (auto-scaled by mass)
+- **Rendering**: trail history, visual radius (scaled from mass)
 
-This design allows bodies to be treated as independent agents with self-contained physics logic, enabling easy addition of new features (collision detection, drag forces, etc.).
+### Module split
 
-### Separation of Concerns
-
-The codebase is divided into three distinct modules:
+The code is split across three files:
 
 1. **main.py** - Application orchestration
    - Event loop and input handling (except spawner-specific logic)
@@ -168,23 +166,19 @@ The codebase is divided into three distinct modules:
    - Completely decoupled from pygame for potential reuse
 
 3. **planet_spawner.py** - Interactive planet creation system
-   - Completely isolated spawner workflow (Shift-gated)
+   - Spawner workflow gated behind the Shift key
    - Coordinate system translation (screen ↔ world)
-   - Event filtering to prevent interference with other systems
+   - Event filtering so it doesn't interfere with camera controls
    - Slingshot UI with trajectory preview
 
-**Benefit:** Each module has a single responsibility, making the code modular, testable, and maintainable.
+### Shift-Gated Spawner
 
-### Shift-Gated Spawner Architecture
+The spawner only activates while Shift is held, so it doesn't compete with normal camera panning:
 
-The planet spawner demonstrates sophisticated event handling through a gated architecture:
-
-- **State tracking**: `is_shifting` boolean continuously updated on Shift key press/release
-- **Event filtering**: Spawner only intercepts left-clicks when `is_shifting=True`
-- **Non-interference**: When Shift is not held, all events pass through to main.py for normal camera controls
-- **Coordination**: Spawner and main.py communicate through a single callback function, avoiding tight coupling
-
-This design allows the spawner to be a powerful, self-contained tool without complicating the main event loop.
+- `is_shifting` is a boolean toggled on Shift press/release
+- Left-clicks are only intercepted by the spawner when `is_shifting=True`
+- When Shift isn't held, clicks/drags pass through to `main.py`'s camera controls
+- The spawner and `main.py` communicate through a single callback function
 
 ### Coordinate System Management
 
@@ -216,38 +210,18 @@ This creates visual feedback where dragging DOWN-RIGHT results in the planet sho
 
 ### N-Body Complexity
 
-The gravitational calculation has **O(n²) time complexity**—each body must calculate forces from all other bodies. This is a fundamental limitation of n-body physics.
+The gravity calculation is **O(n²)** — every body calculates forces against every other body each frame. This is the main scaling limit; it'll get slow as body count grows, though I haven't formally benchmarked at what count that happens on a given machine (there's a `stress_test_system` in `main.py` you can load to see for yourself — despite the comment in the code, it currently generates ~100 bodies, not 1000).
 
-### Performance Benchmarks
-
-- **~20 bodies**: 60 FPS (smooth)
-- **~50 bodies**: 40-50 FPS (playable)
-- **~100 bodies**: 15-25 FPS (noticeable slowdown)
-- **Stress test (100+ bodies)**: Significant frame rate degradation
-
-The `stress_test_system` is included for demonstration, but performance on typical machines drops substantially above ~50 bodies. For better performance with many bodies, consider:
+Ways this could be made faster, if I revisit it:
 - Spatial partitioning (quadtree/octree) for approximate distant forces
 - GPU acceleration for force calculations
-- Physics multi-threading
+- Multi-threading the physics update
 
-### Optimization Techniques Used
+### A couple of small mitigations already in place
 
-1. **Minimum distance check**: Prevents division-by-zero and extreme forces at very close distances
-2. **Timestep clamping**: Prevents instability from large framerate fluctuations
-3. **Trail length limiting**: Restricts orbital trail rendering to 400 points per body
-
-## Technical Skills Demonstrated
-
-This project showcases competencies in:
-
-- **Object-Oriented Programming**: Class design, encapsulation, method organization
-- **Physics Simulation**: Numerical integration, vector math, orbital mechanics
-- **Game Development**: Real-time rendering loop, input handling, camera systems
-- **Event-Driven Architecture**: Pygame event handling, state machines, event filtering
-- **Coordinate Systems**: 2D transformations, pan/zoom camera implementation
-- **UI/UX Design**: Interactive feedback (slingshot preview, telemetry display, hover tooltips)
-- **Code Organization**: Modular design, separation of concerns, single responsibility principle
-- **Problem Solving**: Handling complex edge cases (coordinate conversion, event gating, rendering optimization)
+1. **Minimum distance check**: avoids division-by-zero and force spikes at very close range
+2. **Timestep clamping**: keeps physics stable if the framerate stutters
+3. **Trail length limit**: caps each body's rendered trail at 400 points
 
 ## Future Enhancement Ideas
 
@@ -275,8 +249,8 @@ This project showcases competencies in:
 
 ## License
 
-completely open source this project was created as an educational final project for AP Computer Science.
+MIT LICENSE
 
 ---
 
-*For questions or more information about this project, please reach out.*
+*Built for AP Computer Science.*
